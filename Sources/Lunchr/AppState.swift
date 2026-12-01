@@ -54,7 +54,10 @@ final class AppState: ObservableObject {
         }
         appearanceObserver = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.systemIsDark = AppState.readSystemIsDark() }
+                MainActor.assumeIsolated {
+                    self?.systemIsDark = AppState.readSystemIsDark()
+                    self?.redrawIconsIfStyleChanged()
+                }
             }
         }
     }
@@ -117,24 +120,49 @@ final class AppState: ObservableObject {
     }
 
     /// Draws new and changed icons in the background so the first search doesn't wait for them.
-    private func loadIcons(_ apps: [AppEntry]) {
+    /// `all` redraws every icon, for a new icon style.
+    private func loadIcons(_ apps: [AppEntry], all: Bool = false) {
         let paths = apps.map(\.path)
         let current = Set(paths)
         icons = icons.filter { current.contains($0.key) }
-        let known = icons.mapValues(\.stamp)
+        let known = all ? [:] : icons.mapValues(\.stamp)
+        // Dark and tinted icons follow the appearance they're drawn in.
+        nonisolated(unsafe) let appearance = NSApp.effectiveAppearance
         scanQueue.async {
             for path in paths {
                 autoreleasepool {
                     let stamp = AppScanner.stamp(path)
                     guard known[path] != stamp else { return }
-                    let icon = Self.fileIcon(path)
-                    var rect = NSRect(x: 0, y: 0, width: 64, height: 64)
-                    guard let image = icon.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return }
-                    let flat = NSImage(cgImage: image, size: NSSize(width: 64, height: 64))
+                    var flat: NSImage?
+                    appearance.performAsCurrentDrawingAppearance {
+                        var rect = NSRect(x: 0, y: 0, width: 64, height: 64)
+                        if let image = Self.fileIcon(path).cgImage(forProposedRect: &rect, context: nil, hints: nil) {
+                            flat = NSImage(cgImage: image, size: NSSize(width: 64, height: 64))
+                        }
+                    }
+                    guard let flat else { return }
                     DispatchQueue.main.async { MainActor.assumeIsolated { self.icons[path] = (flat, stamp) } }
                 }
             }
         }
+    }
+
+    private var iconStyle = AppState.readIconStyle()
+
+    /// Light, dark, tinted or clear icons. Checked when the appearance changes and each time the
+    /// launcher opens, since changing only the icon style doesn't change the appearance.
+    func redrawIconsIfStyleChanged() {
+        let style = Self.readIconStyle()
+        guard style != iconStyle else { return }
+        iconStyle = style
+        loadIcons(apps, all: true)
+    }
+
+    private static func readIconStyle() -> String {
+        let global = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain) ?? [:]
+        let keys = global.keys.filter { $0.contains("Icon") || $0.contains("Tint") }.sorted()
+        return ([NSApp.effectiveAppearance.name.rawValue] + keys.map { "\($0)=\(global[$0]!)" })
+            .joined(separator: ";")
     }
 
     func name(_ path: String) -> String {

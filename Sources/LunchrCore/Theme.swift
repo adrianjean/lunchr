@@ -65,6 +65,7 @@ public struct RGBA: Codable, Equatable, Sendable {
 public struct Theme: Codable, Equatable, Identifiable, Sendable {
     /// File name without .json. Not stored in the file.
     public var id = ""
+    public private(set) var version = FormatVersion.theme
     public var name = "Untitled"
     public var dark = true
     public var background = RGBA(hex: "#1C1C1F")!
@@ -90,7 +91,7 @@ public struct Theme: Codable, Equatable, Identifiable, Sendable {
     public var width = 620.0
 
     enum CodingKeys: String, CodingKey {
-        case name, dark, background, opacity, blur, dim, dimColor, text, secondaryText, accent, selection
+        case version, name, dark, background, opacity, blur, dim, dimColor, text, secondaryText, accent, selection
         case selectedText, border, cornerRadius, font, querySize, rowSize, iconSize, width
     }
 

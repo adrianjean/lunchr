@@ -24,7 +24,18 @@ public enum RevealStyle: String, Codable, CaseIterable, Sendable {
     case off, pop, glow
 }
 
+/// The file formats Lunchr writes. When one changes, bump it and upgrade older files in that
+/// type's `init(from:)`. Files without a version are version 1.
+public enum FormatVersion {
+    public static let config = 1
+    public static let memory = 1
+    public static let theme = 1
+}
+
 public struct Config: Codable, Equatable, Sendable {
+    public private(set) var version = FormatVersion.config
+    /// The welcome window has been shown.
+    public var welcomed = false
     public var hotKey = HotKey.optionSpace
     public var lightTheme = "paper"
     public var darkTheme = "graphite"
@@ -48,6 +59,8 @@ public struct Config: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Config()
+        // A settings file from before the welcome window: that user already knows Lunchr.
+        welcomed = try c.decodeIfPresent(Bool.self, forKey: .welcomed) ?? true
         hotKey = try c.decodeIfPresent(HotKey.self, forKey: .hotKey) ?? d.hotKey
         lightTheme = try c.decodeIfPresent(String.self, forKey: .lightTheme) ?? d.lightTheme
         darkTheme = try c.decodeIfPresent(String.self, forKey: .darkTheme) ?? d.darkTheme

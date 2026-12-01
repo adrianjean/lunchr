@@ -7,6 +7,7 @@ public struct LaunchMemory: Codable, Equatable, Sendable {
         public var last: Date
     }
 
+    public private(set) var version = FormatVersion.memory
     /// query → app path → when it was last picked
     public private(set) var choices: [String: [String: Date]] = [:]
     /// query → app path

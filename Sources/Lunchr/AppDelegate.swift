@@ -19,8 +19,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         state.start()
 
         #if DEBUG
+        let env = ProcessInfo.processInfo.environment
+        // LUNCHR_WELCOME=out.png: draw the welcome window to a file and quit.
+        if let out = env["LUNCHR_WELCOME"] {
+            showWelcome()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [self] in
+                MainActor.assumeIsolated {
+                    if let view = welcome?.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                        view.cacheDisplay(in: view.bounds, to: rep)
+                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
+                    }
+                    print("hotkey failed:", state.hotKeyFailed, "welcomed:", state.config.welcomed)
+                    quit()
+                }
+            }
+            return
+        }
         debugSnapshot()
+        if ["LUNCHR_SNAPSHOT", "LUNCHR_DEMO", "LUNCHR_FRAMES", "LUNCHR_OPEN"].contains(where: { env[$0] != nil }) {
+            return
+        }
         #endif
+        if !state.config.welcomed || state.hotKeyFailed { showWelcome() }
+    }
+
+    // MARK: Welcome
+
+    private var welcome: NSWindow?
+
+    private func showWelcome() {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: WelcomeView(
+            state: state,
+            onSettings: { [weak self] in
+                self?.welcome?.close()
+                self?.openSettings()
+            },
+            onTry: { [weak self] in
+                self?.welcome?.close()
+                if self?.state.hotKeyFailed == false { self?.launcher.show() }
+            })))
+        window.title = state.config.welcomed ? "Lunchr" : "Welcome to Lunchr"
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: window, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.state.config.welcomed = true
+                // Next turn: the window is still closing.
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.welcome = nil } }
+            }
+        }
+        welcome = window
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
     }
 
     #if DEBUG

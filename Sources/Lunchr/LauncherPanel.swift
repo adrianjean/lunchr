@@ -112,6 +112,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
             }
         }
         updateDim()
+        // After the panel is up, so opening never waits on it.
+        DispatchQueue.main.async { [state] in MainActor.assumeIsolated { state.redrawIconsIfStyleChanged() } }
     }
 
     /// Instant, so the app being opened is never kept waiting.

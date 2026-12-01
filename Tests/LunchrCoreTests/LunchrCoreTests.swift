@@ -248,6 +248,21 @@ final class FileTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("config.bad.json").path))
     }
 
+    func testFilesCarryAVersionAndOldSettingsSkipTheWelcome() throws {
+        XCTAssertFalse(Config().welcomed)
+        try write("{ \"maxResults\": 5 }", "config.json")
+        let old = try XCTUnwrap(JSONFile.load(Config.self, from: dir.appendingPathComponent("config.json")))
+        XCTAssertTrue(old.welcomed)
+
+        func version<T: Encodable>(_ value: T) throws -> Int? {
+            let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any]
+            return json?["version"] as? Int
+        }
+        XCTAssertEqual(try version(Config()), FormatVersion.config)
+        XCTAssertEqual(try version(LaunchMemory()), FormatVersion.memory)
+        XCTAssertEqual(try version(Theme.builtIn[0]), FormatVersion.theme)
+    }
+
     func testScannerSymlinksNestingAndBackgroundOnly() throws {
         func app(_ path: String, _ plist: [String: Any]) throws {
             let contents = dir.appendingPathComponent(path + "/Contents")

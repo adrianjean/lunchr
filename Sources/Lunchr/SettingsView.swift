@@ -58,6 +58,8 @@ private struct GeneralTab: View {
                 if let loginError { Text(loginError).foregroundStyle(.red) }
                 Toggle("Show recent apps before typing", isOn: $state.config.showRecents)
                 Stepper("Results: \(state.config.maxResults)", value: $state.config.maxResults, in: 3...12)
+            } footer: {
+                Text(Self.version).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
             }
         }
         .formStyle(.grouped)
@@ -66,6 +68,14 @@ private struct GeneralTab: View {
             atLogin = SMAppService.mainApp.status == .enabled
         }
     }
+
+    /// "Lunchr 1.0 (1)"
+    static let version: String = {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let short = info["CFBundleShortVersionString"] as? String ?? "development build"
+        let build = info["CFBundleVersion"] as? String
+        return "Lunchr \(short)" + (build.map { " (\($0))" } ?? "")
+    }()
 
     private func setLogin(_ on: Bool) {
         guard on != (SMAppService.mainApp.status == .enabled) else { return }
@@ -242,7 +252,7 @@ private struct AppsTab: View {
 }
 
 /// Click, press a shortcut. Escape cancels.
-private struct HotKeyRecorder: View {
+struct HotKeyRecorder: View {
     @ObservedObject var state: AppState
     @State private var monitor: Any?
 

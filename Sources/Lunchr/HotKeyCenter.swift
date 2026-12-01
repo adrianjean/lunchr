@@ -17,7 +17,7 @@ final class HotKeyCenter {
         installHandler()
         let id = EventHotKeyID(signature: 0x4C4E_4348, id: 1) // 'LNCH'
         let status = RegisterEventHotKey(
-            hotKey.keyCode, hotKey.modifiers, id, GetApplicationEventTarget(), 0, &ref)
+            hotKey.keyCode, hotKey.modifiers, id, GetApplicationEventTarget(), OptionBits(kEventHotKeyExclusive), &ref)
         return status == noErr
     }
 
