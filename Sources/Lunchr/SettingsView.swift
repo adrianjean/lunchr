@@ -9,20 +9,19 @@ struct SettingsView: View {
     @State private var showPreview = true
     let preview: (Bool) -> Void
 
-    private var previewing: Bool { showPreview && (tab == 1 || tab == 2) }
+    static let themesTab = 1
+    private var previewing: Bool { showPreview && tab == Self.themesTab }
 
     var body: some View {
         TabView(selection: $tab) {
             GeneralTab(state: state).tabItem { Text("General") }.tag(0)
-            AppearanceTab(state: state, showPreview: $showPreview).tabItem { Text("Appearance") }.tag(1)
-            ThemesTab(state: state, showPreview: $showPreview).tabItem { Text("Themes") }.tag(2)
-            MemoryTab(state: state).tabItem { Text("Remembered") }.tag(3)
-            AppsTab(state: state).tabItem { Text("Apps") }.tag(4)
+            ThemesTab(state: state, showPreview: $showPreview).tabItem { Text("Themes") }.tag(Self.themesTab)
+            MemoryTab(state: state).tabItem { Text("Remembered") }.tag(2)
         }
         .padding(12)
         .frame(width: 680, height: 580)
         .onChange(of: tab, initial: true) {
-            state.editingThemeID = tab == 2 ? state.activeThemeID : nil
+            state.editingThemeID = tab == Self.themesTab ? state.activeThemeID : nil
         }
         .onChange(of: previewing, initial: true) { preview(previewing) }
     }
@@ -32,7 +31,6 @@ private struct GeneralTab: View {
     @ObservedObject var state: AppState
     @State private var atLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
-    @State private var spotlight = SpotlightShortcut.current
 
     var body: some View {
         Form {
@@ -43,12 +41,9 @@ private struct GeneralTab: View {
                           systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.red)
                 }
-                if spotlight == state.config.hotKey {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Spotlight also uses \(state.config.hotKey.label). Open Keyboard Shortcuts › Spotlight and turn off “Show Spotlight search”.")
-                        Button("Open Keyboard Settings") { SpotlightShortcut.openSettings() }
-                    }
-                } else if state.config.hotKey != .commandSpace {
+                if state.config.hotKey == .commandSpace {
+                    SpotlightTip()
+                } else {
                     Button("Use ⌘Space instead") { state.config.hotKey = .commandSpace }
                 }
             }
@@ -57,14 +52,27 @@ private struct GeneralTab: View {
                     .onChange(of: atLogin) { _, on in setLogin(on) }
                 if let loginError { Text(loginError).foregroundStyle(.red) }
                 Toggle("Show recent apps before typing", isOn: $state.config.showRecents)
-                Stepper("Results: \(state.config.maxResults)", value: $state.config.maxResults, in: 3...12)
+                Picker("Reveal", selection: $state.config.reveal) {
+                    Text("Off").tag(RevealStyle.off)
+                    Text("Pop").tag(RevealStyle.pop)
+                }
+                LabeledContent("Results to show") {
+                    HStack {
+                        Slider(value: Binding(get: { Double(state.config.maxResults) },
+                                              set: { state.config.maxResults = Int($0.rounded()) }),
+                               in: 0...10, step: 1)
+                        Text("\(state.config.maxResults)").monospacedDigit().frame(width: 20, alignment: .trailing)
+                    }
+                }
+            }
+            AppsSections(state: state)
+            Section {
             } footer: {
                 Text(Self.version).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
             }
         }
         .formStyle(.grouped)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            spotlight = SpotlightShortcut.current
             atLogin = SMAppService.mainApp.status == .enabled
         }
     }
@@ -86,71 +94,6 @@ private struct GeneralTab: View {
             loginError = error.localizedDescription
         }
         atLogin = SMAppService.mainApp.status == .enabled
-    }
-}
-
-private struct AppearanceTab: View {
-    @ObservedObject var state: AppState
-    @Binding var showPreview: Bool
-
-    var body: some View {
-        Form {
-            Section("Theme") {
-                picker("When the Mac is light", $state.config.lightTheme)
-                picker("When the Mac is dark", $state.config.darkTheme)
-                Toggle("Show launcher", isOn: $showPreview)
-            }
-            Section("Transparency and blur") {
-                Toggle("Use the theme's transparency", isOn: Binding(
-                    get: { state.config.opacity == nil },
-                    set: { state.config.opacity = $0 ? nil : state.theme.opacity }))
-                if state.config.opacity != nil {
-                    LabeledContent("Transparency") {
-                        Slider(value: Binding(
-                            get: { 1 - (state.config.opacity ?? state.theme.opacity) },
-                            set: { state.config.opacity = 1 - $0 }), in: 0...1)
-                        Text("\(Int(((1 - state.theme.opacity) * 100).rounded()))%")
-                            .monospacedDigit()
-                            .frame(width: 44, alignment: .trailing)
-                    }
-                }
-                Picker("Blur", selection: $state.config.blur) {
-                    Text("Theme's own").tag(BlurStyle?.none)
-                    ForEach(BlurStyle.allCases, id: \.self) { Text($0.label).tag(BlurStyle?.some($0)) }
-                }
-            }
-            Section {
-                Picker("Reveal", selection: $state.config.reveal) {
-                    Text("Off").tag(RevealStyle.off)
-                    Text("Pop").tag(RevealStyle.pop)
-                    Text("Pop and glow").tag(RevealStyle.glow)
-                }
-            }
-            Section {
-                Picker("Darken the screen", selection: $state.config.dim) {
-                    Text("Theme's own").tag(false)
-                    Text("Same for every theme").tag(true)
-                }
-                if state.config.dim {
-                    SliderRow(
-                        title: "Amount",
-                        value: Binding(
-                            get: { state.config.dimAmount * 100 }, set: { state.config.dimAmount = $0 / 100 }),
-                        range: 0...100, unit: "%")
-                    ColorRow(title: "Color", color: $state.config.dimColor, allowsAlpha: false)
-                }
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    private func picker(_ title: String, _ id: Binding<String>) -> some View {
-        Picker(title, selection: id) {
-            ForEach(state.themes) { Text($0.name).tag($0.id) }
-            if !state.themes.contains(where: { $0.id == id.wrappedValue }) {
-                Text("\(id.wrappedValue) (missing)").tag(id.wrappedValue)
-            }
-        }
     }
 }
 
@@ -213,11 +156,12 @@ private struct MemoryTab: View {
     }
 }
 
-private struct AppsTab: View {
+/// Which apps Lunchr finds. Part of the General tab's form.
+private struct AppsSections: View {
     @ObservedObject var state: AppState
 
     var body: some View {
-        Form {
+        Group {
             Section("Hidden apps") {
                 if state.config.hidden.isEmpty {
                     Text("None. Press ⌘H on a result to hide it.").foregroundStyle(.secondary)
@@ -226,27 +170,34 @@ private struct AppsTab: View {
                     LabeledContent(state.name(path)) { Button("Show") { state.setHidden(path, false) } }
                 }
             }
-            Section("Extra folders to look in") {
+            Section {
+                if state.homeAppsBlocked {
+                    LabeledContent {
+                        Button("Allow…") { state.allowHomeApps() }
+                    } label: {
+                        Text("User Applications Folder")
+                        Text("Lunchr can't see the apps in it until you choose it once.")
+                    }
+                }
                 ForEach(state.config.extraFolders, id: \.self) { path in
                     LabeledContent(path) {
-                        Button("Remove") { state.config.extraFolders.removeAll { $0 == path } }
+                        Button("Remove") { state.removeFolder(path) }
                     }
                 }
                 Button("Add Folder…") { addFolder() }
+            } header: {
+                Text("Additional App Locations")
+                Text("In addition to the main Applications folder, Lunchr can scan additional locations for apps.")
             }
             Section {
-                LabeledContent("\(state.apps.count) apps found") { Button("Rescan") { state.rescan() } }
+                LabeledContent("\(state.apps.count) apps found") { Button("Rescan") { state.rescan(redrawIcons: true) } }
             }
         }
-        .formStyle(.grouped)
     }
 
     private func addFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        guard panel.runModal() == .OK, let path = panel.url?.path,
-              !state.config.extraFolders.contains(path) else { return }
+        guard let path = state.chooseFolder(message: "Choose a folder with apps in it."),
+              path != AppScanner.homeApplications, !state.config.extraFolders.contains(path) else { return }
         state.config.extraFolders.append(path)
     }
 }

@@ -27,6 +27,17 @@ extension Theme {
     func font(_ size: Double, _ weight: NSFont.Weight = .regular) -> Font { Font(nsFont(size, weight)) }
 }
 
+extension PanelPosition {
+    var label: String {
+        switch self {
+        case .top: "Top"
+        case .upper: "Upper"
+        case .center: "Center"
+        case .bottom: "Bottom"
+        }
+    }
+}
+
 extension BlurStyle {
     var label: String {
         switch self {

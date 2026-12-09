@@ -72,10 +72,16 @@ final class LauncherController: NSObject, NSWindowDelegate {
         }
         panel.contentView = content
 
-        // Replay when the reveal or the theme being edited changes.
-        Publishers.Merge(
+        // Replay when the reveal, the theme being edited, or its glow changes.
+        Publishers.Merge3(
             state.$config.map(\.reveal).removeDuplicates().dropFirst().map { _ in () },
-            state.$editingThemeID.removeDuplicates().dropFirst().map { _ in () })
+            state.$editingThemeID.removeDuplicates().dropFirst().map { _ in () },
+            state.$themes
+                .map { [weak state] themes -> [String] in
+                    guard let id = state?.editingThemeID, let t = themes.first(where: { $0.id == id }) else { return [] }
+                    return [id, "\(t.glow)", t.glowColor?.hex ?? ""]
+                }
+                .removeDuplicates().dropFirst().map { _ in () })
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in if self?.previewing == true { self?.reveal {} } }
             .store(in: &subscriptions)
@@ -138,20 +144,20 @@ final class LauncherController: NSObject, NSWindowDelegate {
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 0
         fade.toValue = 1
-        fade.duration = 0.1
+        fade.duration = state.theme.timed(0.1)
         host?.layer?.add(fade, forKey: "reveal")
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return present() }
 
         // No overshoot: past 100% the window would clip its own edges.
         if let layer = stage.layer {
-            let spring = CASpringAnimation(perceptualDuration: 0.28, bounce: 0)
+            let spring = CASpringAnimation(perceptualDuration: state.theme.timed(0.28), bounce: 0)
             spring.keyPath = "transform"
             spring.fromValue = scale(0.9, of: layer)
             spring.toValue = CATransform3DIdentity
             spring.duration = spring.settlingDuration
             layer.add(spring, forKey: "reveal")
         }
-        if style == .glow { glow.play(state.theme) }
+        if state.theme.glow { glow.play(state.theme) }
 
         model.beginReveal()
         panel.contentView?.layoutSubtreeIfNeeded()
@@ -222,7 +228,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
         let target = previewing ? neighbour?.screen ?? screen : screen
         let dim = state.dim
         guard dim.amount > 0, panel.isVisible, let frame = target?.frame else {
-            dimmer.show(nil, fade: state.config.reveal != .off)
+            dimmer.show(nil, fade: state.config.reveal == .off ? 0 : state.theme.timed(0.15))
             return
         }
         dimmer.show(
@@ -230,7 +236,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
                 frame: frame, color: dim.color.nsColor.withAlphaComponent(1),
                 amount: dim.amount, level: previewing ? .normal : Self.dimLevel,
                 below: previewing ? neighbour?.windowNumber ?? 0 : 0),
-            fade: state.config.reveal != .off)
+            fade: state.config.reveal == .off ? 0 : state.theme.timed(0.15))
     }
 
     /// Where the launcher hangs beside Settings: right if it fits, else left, else as far right as it goes.
@@ -275,14 +281,30 @@ final class LauncherController: NSObject, NSWindowDelegate {
     private func place() {
         let mouse = NSEvent.mouseLocation
         screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-        guard let area = screen?.visibleFrame else { return }
-        anchor = NSPoint(x: area.midX, y: area.maxY - area.height * 0.22)
         layout()
+    }
+
+    /// Top centre of the launcher at the theme's position, low enough to clear the menu bar
+    /// and high enough that a full list still fits.
+    private func screenAnchor() -> NSPoint? {
+        guard let area = screen?.visibleFrame else { return nil }
+        let theme = state.theme
+        let margin = 12.0
+        var top = area.maxY - area.height * theme.position.fraction
+        if theme.position == .center { top += theme.fieldHeight / 2 }
+        let tallest = theme.height(rows: state.config.maxResults)
+        top = max(top, area.minY + tallest + margin)
+        top = min(top, area.maxY - margin)
+        return NSPoint(x: area.midX, y: top)
     }
 
     func layout() {
         let theme = state.theme
-        if previewing, let beside = previewAnchor() { anchor = beside }
+        if previewing, let beside = previewAnchor() {
+            anchor = beside
+        } else if !previewing, let onScreen = screenAnchor() {
+            anchor = onScreen
+        }
         let reshaped = backdrop.apply(theme)
         panel.appearance = NSAppearance(named: theme.dark ? .darkAqua : .aqua)
         // Without a panel the shadow would follow the letters.

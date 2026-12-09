@@ -27,6 +27,8 @@ Enjoy!
 
 2. Press ⌥Space.
 
+Lunchr runs in Apple's App Sandbox. To include apps in `~/Applications` or another folder, choose it once in Settings › General › Additional App Locations.
+
 To use ⌘Space instead:
 
 1. Turn off System Settings › Keyboard › Keyboard Shortcuts › Spotlight › Show Spotlight search.
@@ -38,7 +40,7 @@ To use ⌘Space instead:
 |---|---|
 | ↑ ↓ / Tab | move |
 | ↩ | open (and remember it for this search) |
-| ⌘↩ | open and pin it to this search |
+| ⌘↩ | pin it to this search and open |
 | ⌘H | hide the app from results |
 | ⌘, | Settings |
 | esc | close |
@@ -68,9 +70,9 @@ Loose matches only show when nothing better does.
 
 ![Theme editor with the launcher beside it](docs/media/settings.png)
 
-Settings › Themes: edit colors, transparency, blur, darkening, font and sizes with the launcher beside it. Saved as you go. Restore Original brings a built-in back; Duplicate makes your own.
+Settings › Themes: edit colors, transparency, blur, darkening, font, sizes, position, glow and animation speed with the launcher beside it. Saved as you go. Restore Original brings a built-in back; Duplicate makes your own.
 
-Or put a `.json` in `~/Library/Application Support/Lunchr/Themes`. Changes show on save. Every field is optional:
+Or put a `.json` in the themes folder (Settings › Themes › Open Themes Folder; it's `~/Library/Containers/ca.axonz.lunchr/Data/Library/Application Support/Lunchr/Themes`). Changes show on save. Every field is optional:
 
 | Field | Values |
 |---|---|
@@ -81,14 +83,17 @@ Or put a `.json` in `~/Library/Application Support/Lunchr/Themes`. Changes show 
 | `dim`, `dimColor` | how much the screen darkens, 0 to 1, and `#RRGGBB` |
 | `font` | `system` `rounded` `mono` `serif` or a font family |
 | `cornerRadius`, `querySize`, `rowSize`, `iconSize`, `width` | points |
+| `animationSpeed` | 0.25 to 3 (1 is normal, 2 twice as fast) |
+| `position` | `top` `upper` (default) `center` `bottom` |
+| `glow`, `glowColor` | glow around the border as it opens, true/false (default true), and `#RRGGBB` (default: the `accent`, or white on light themes) |
 
 A file named after a built-in (`graphite.json`) replaces it.
 
 ## Reveal
 
-Settings › Appearance › Reveal: Off, Pop, or Pop and glow (default; the glow is the theme's `accent`, or white on light themes). With Reduce Motion on it only fades.
+Settings › General › Reveal: Off or Pop (default). Whether it glows, and in what colour, is part of each theme (`glow`, `glowColor`). With Reduce Motion on it only fades.
 
-Settings › Appearance › Darken the screen: each theme's own (only Naked darkens), or the same color and amount for every theme. Covers the screen the launcher opens on, menu bar and Dock included.
+Darkening the screen is part of each theme (`dim`, `dimColor`; only Naked darkens). It covers the screen the launcher opens on, menu bar and Dock included.
 
 ## License
 

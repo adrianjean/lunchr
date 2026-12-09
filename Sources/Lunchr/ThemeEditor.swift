@@ -38,9 +38,15 @@ struct ThemesTab: View {
                         ThemeSwatch(theme: theme)
                         Text(theme.name.isEmpty ? theme.id : theme.name).lineLimit(1)
                         Spacer(minLength: 0)
-                        if theme.id == state.activeThemeID {
-                            Image(systemName: "checkmark").foregroundStyle(.secondary)
-                                .accessibilityLabel("In use")
+                        if theme.id == state.config.lightTheme {
+                            Image(systemName: "sun.max").foregroundStyle(.secondary)
+                                .help("Used when the Mac is light")
+                                .accessibilityLabel("Used when the Mac is light")
+                        }
+                        if theme.id == state.config.darkTheme {
+                            Image(systemName: "moon").foregroundStyle(.secondary)
+                                .help("Used when the Mac is dark")
+                                .accessibilityLabel("Used when the Mac is dark")
                         }
                     }
                     .tag(theme.id)
@@ -50,8 +56,10 @@ struct ThemesTab: View {
             .scrollContentBackground(.hidden)
 
             VStack(alignment: .leading, spacing: 8) {
-                Button("Use This Theme") { state.useTheme(selectedID) }
-                    .disabled(selectedID == state.activeThemeID)
+                Button("Use When Light", systemImage: "sun.max") { state.useTheme(selectedID, dark: false) }
+                    .disabled(selectedID == state.config.lightTheme)
+                Button("Use When Dark", systemImage: "moon") { state.useTheme(selectedID, dark: true) }
+                    .disabled(selectedID == state.config.darkTheme)
                 Button("Duplicate") {
                     if let copy = state.duplicateTheme(selectedID) { state.editingThemeID = copy }
                 }
@@ -61,7 +69,7 @@ struct ThemesTab: View {
                     Button("Delete…") { confirmRemove() }
                 }
                 Button("Open Themes Folder") { NSWorkspace.shared.open(state.themesFolder) }
-                Toggle("Show launcher", isOn: $showPreview)
+                Toggle("Show Launcher Preview", isOn: $showPreview)
             }
             .padding(12)
         }
@@ -105,16 +113,6 @@ private struct ThemeForm: View {
         Form {
             ForEach(state.themeProblems, id: \.self) {
                 Label($0, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-            }
-            if state.config.opacity != nil || state.config.blur != nil || state.config.dim {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Appearance is set to override every theme's transparency, blur or darkening. The preview shows this theme's own.")
-                    Button("Use Each Theme's Own") {
-                        state.config.opacity = nil
-                        state.config.blur = nil
-                        state.config.dim = false
-                    }
-                }
             }
             Section {
                 TextField("Name", text: $theme.name)
@@ -164,9 +162,31 @@ private struct ThemeForm: View {
                 SliderRow(title: "Result size", value: $theme.rowSize, range: Theme.rowSizes)
             }
             Section("Shape") {
+                Picker("Position", selection: $theme.position) {
+                    ForEach(PanelPosition.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
                 SliderRow(title: "Width", value: $theme.width, range: Theme.widths)
                 SliderRow(title: "Corner radius", value: $theme.cornerRadius, range: Theme.cornerRadii)
                 SliderRow(title: "Icon size", value: $theme.iconSize, range: Theme.iconSizes)
+            }
+            Section("Motion") {
+                SliderRow(
+                    title: "Animation speed",
+                    value: Binding(get: { theme.animationSpeed * 100 }, set: { theme.animationSpeed = $0 / 100 }),
+                    range: Theme.animationSpeeds.lowerBound * 100...Theme.animationSpeeds.upperBound * 100,
+                    unit: "%")
+                Toggle("Glow", isOn: $theme.glow)
+                if theme.glow {
+                    Toggle("Custom glow color", isOn: Binding(
+                        get: { theme.glowColor != nil },
+                        set: { theme.glowColor = $0 ? theme.glowTint : nil }))
+                    if theme.glowColor != nil {
+                        ColorRow(
+                            title: "Glow color",
+                            color: Binding(get: { theme.glowTint }, set: { theme.glowColor = $0 }),
+                            allowsAlpha: false)
+                    }
+                }
             }
         }
         .formStyle(.grouped)

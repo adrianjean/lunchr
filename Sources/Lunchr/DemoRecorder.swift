@@ -87,7 +87,7 @@ final class DemoRecorder {
 
     private func settingsShot(_ region: NSRect) async {
         use("graphite")
-        guard let window = openSettings(2) else { return }
+        guard let window = openSettings(SettingsView.themesTab) else { return }
         // Wider to fit both windows, in the same 16:10.
         let wide = NSRect(x: region.midX - 720, y: region.midY - 450, width: 1440, height: 900)
         window.setFrameOrigin(NSPoint(x: wide.minX + 50, y: wide.midY - window.frame.height / 2))

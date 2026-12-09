@@ -34,8 +34,8 @@ final class ScreenDimmer {
         window.alphaValue = 0
     }
 
-    /// nil takes it away. Fades in and out; changes while it's up are instant.
-    func show(_ new: Look?, fade: Bool) {
+    /// nil takes it away. Fades in and out over `fade` seconds; changes while it's up are instant.
+    func show(_ new: Look?, fade: TimeInterval) {
         guard new != look else { return }
         let old = look
         look = new
@@ -52,7 +52,7 @@ final class ScreenDimmer {
             }
         }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = fade && (old == nil || new == nil) ? 0.15 : 0
+            context.duration = old == nil || new == nil ? fade : 0
             window.animator().alphaValue = new?.amount ?? 0
         } completionHandler: { [weak self] in
             MainActor.assumeIsolated {

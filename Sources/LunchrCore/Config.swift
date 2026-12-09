@@ -20,8 +20,15 @@ public struct HotKey: Codable, Equatable, Sendable {
 }
 
 /// How the launcher appears. It takes keys from the first frame in all of them.
+/// Whether it also glows is up to the theme.
 public enum RevealStyle: String, Codable, CaseIterable, Sendable {
-    case off, pop, glow
+    case off, pop
+
+    public init(from decoder: Decoder) throws {
+        let text = try decoder.singleValueContainer().decode(String.self)
+        // "glow" was a reveal style before the theme took it over.
+        self = text == "off" ? .off : .pop
+    }
 }
 
 /// The file formats Lunchr writes. When one changes, bump it and upgrade older files in that
@@ -39,20 +46,13 @@ public struct Config: Codable, Equatable, Sendable {
     public var hotKey = HotKey.optionSpace
     public var lightTheme = "paper"
     public var darkTheme = "graphite"
-    /// nil = use the theme's own value.
-    public var opacity: Double?
-    public var blur: BlurStyle?
-    public var reveal = RevealStyle.glow
-    /// Darken the screen the same way for every theme, instead of each theme's own way.
-    public var dim = false
-    /// 0...1
-    public var dimAmount = 0.4
-    /// Alpha is ignored; `dimAmount` sets it.
-    public var dimColor = RGBA(hex: "#000000")!
+    public var reveal = RevealStyle.pop
     public var maxResults = 7
     public var showRecents = true
     public var hidden: [String] = []
     public var extraFolders: [String] = []
+    /// Folder path → permission to read it, from when the user chose it (the sandbox needs this).
+    public var folderAccess: [String: Data] = [:]
 
     public init() {}
 
@@ -64,16 +64,12 @@ public struct Config: Codable, Equatable, Sendable {
         hotKey = try c.decodeIfPresent(HotKey.self, forKey: .hotKey) ?? d.hotKey
         lightTheme = try c.decodeIfPresent(String.self, forKey: .lightTheme) ?? d.lightTheme
         darkTheme = try c.decodeIfPresent(String.self, forKey: .darkTheme) ?? d.darkTheme
-        opacity = try c.decodeIfPresent(Double.self, forKey: .opacity).map { min(max($0, 0), 1) }
-        blur = try c.decodeIfPresent(BlurStyle.self, forKey: .blur)
         reveal = try c.decodeIfPresent(RevealStyle.self, forKey: .reveal) ?? d.reveal
-        dim = try c.decodeIfPresent(Bool.self, forKey: .dim) ?? d.dim
-        dimAmount = min(max(try c.decodeIfPresent(Double.self, forKey: .dimAmount) ?? d.dimAmount, 0), 1)
-        dimColor = try c.decodeIfPresent(RGBA.self, forKey: .dimColor) ?? d.dimColor
-        maxResults = min(max(try c.decodeIfPresent(Int.self, forKey: .maxResults) ?? d.maxResults, 3), 12)
+        maxResults = min(max(try c.decodeIfPresent(Int.self, forKey: .maxResults) ?? d.maxResults, 0), 10)
         showRecents = try c.decodeIfPresent(Bool.self, forKey: .showRecents) ?? d.showRecents
         hidden = try c.decodeIfPresent([String].self, forKey: .hidden) ?? d.hidden
         extraFolders = try c.decodeIfPresent([String].self, forKey: .extraFolders) ?? d.extraFolders
+        folderAccess = try c.decodeIfPresent([String: Data].self, forKey: .folderAccess) ?? d.folderAccess
     }
 }
 

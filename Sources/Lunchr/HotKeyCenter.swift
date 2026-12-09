@@ -102,27 +102,3 @@ extension HotKey {
     }
 }
 
-enum SpotlightShortcut {
-    /// Spotlight's own shortcut (symbolic hot key 64), or nil when it's turned off.
-    static var current: HotKey? {
-        let domain = "com.apple.symbolichotkeys" as CFString
-        CFPreferencesAppSynchronize(domain)
-        let all = CFPreferencesCopyAppValue("AppleSymbolicHotKeys" as CFString, domain) as? [String: Any]
-        guard let entry = all?["64"] as? [String: Any] else { return .commandSpace }
-        guard (entry["enabled"] as? NSNumber)?.boolValue ?? true else { return nil }
-        guard let value = entry["value"] as? [String: Any],
-              let p = value["parameters"] as? [NSNumber], p.count == 3 else { return .commandSpace }
-        let flags = NSEvent.ModifierFlags(rawValue: p[2].uintValue)
-        var m: UInt32 = 0
-        if flags.contains(.command) { m |= HotKey.command }
-        if flags.contains(.option) { m |= HotKey.option }
-        if flags.contains(.control) { m |= HotKey.control }
-        if flags.contains(.shift) { m |= HotKey.shift }
-        return HotKey(keyCode: p[1].uint32Value, modifiers: m)
-    }
-
-    static func openSettings() {
-        NSWorkspace.shared.open(
-            URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?Shortcuts")!)
-    }
-}

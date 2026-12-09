@@ -15,7 +15,7 @@ struct LauncherView: View {
                     .foregroundStyle(theme.secondaryText.color)
                     .frame(width: theme.iconSize)
                     .modifier(RevealIn(
-                        model: model, animation: .spring(duration: 0.4, bounce: 0.45), scale: 0.4, degrees: -35))
+                        model: model, animation: .spring(duration: 0.4, bounce: 0.45).speed(theme.animationSpeed), scale: 0.4, degrees: -35))
                     .id(model.revealID)
                     .accessibilityHidden(true)
                 QueryField(model: model, theme: theme)
@@ -66,7 +66,8 @@ struct LauncherView: View {
             RoundedRectangle(cornerRadius: max(4, theme.cornerRadius - Theme.listPadding), style: .circular)
                 .fill(selected ? theme.selection.color : .clear))
         .modifier(RevealIn(
-            model: model, animation: .spring(duration: 0.3, bounce: 0.2).delay(0.02 + Double(i) * 0.022),
+            model: model, animation: .spring(duration: 0.3, bounce: 0.2).delay(0.02 + Double(i) * 0.022)
+                .speed(theme.animationSpeed),
             opacity: 0, offset: 14))
         .contentShape(Rectangle())
         .onContinuousHover { phase in if case .active = phase { model.hover(i) } }
@@ -77,7 +78,7 @@ struct LauncherView: View {
                 if item.isPinned {
                     Button("Unpin from “\(model.query)”") { model.unpin() }
                 } else {
-                    Button("Open and Pin to “\(model.query)”") { model.open(i, pin: true) }
+                    Button("Pin to “\(model.query)” and Open") { model.open(i, pin: true) }
                 }
             }
             Divider()

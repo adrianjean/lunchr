@@ -20,7 +20,7 @@ final class AppState: ObservableObject {
     private var configURL: URL { home.appendingPathComponent("config.json") }
     private var memoryURL: URL { home.appendingPathComponent("memory.json") }
 
-    private var icons: [String: (image: NSImage, stamp: [Int])] = [:]
+    private var icons: [String: (image: NSImage, stamp: [Data])] = [:]
     private var appWatcher: FolderWatcher?
     private var themeWatcher: FolderWatcher?
     private var pendingScan: DispatchWorkItem?
@@ -47,6 +47,7 @@ final class AppState: ObservableObject {
     func start() {
         try? FileManager.default.createDirectory(at: themesFolder, withIntermediateDirectories: true)
         registerHotKey()
+        openFolderAccess()
         rescan()
         watchApps()
         themeWatcher = FolderWatcher(paths: [themesFolder.path]) { [weak self] _ in
@@ -74,17 +75,72 @@ final class AppState: ObservableObject {
         return AppScanner.defaultRoots + config.extraFolders
     }
 
-    func rescan() {
+    func rescan(redrawIcons: Bool = false) {
         let roots = self.roots
         scanQueue.async {
             let apps = AppScanner.scan(roots: roots)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.apps = apps
-                    self.loadIcons(apps)
+                    self.loadIcons(apps, all: redrawIcons)
                 }
             }
         }
+    }
+
+    // MARK: Folders outside the sandbox
+
+    private var openFolders: [URL] = []
+
+    /// Uses the permission saved when the user chose each folder.
+    private func openFolderAccess() {
+        openFolders.forEach { $0.stopAccessingSecurityScopedResource() }
+        openFolders = config.folderAccess.values.compactMap { data in
+            var stale = false
+            guard let url = try? URL(resolvingBookmarkData: data, options: .withSecurityScope,
+                                     relativeTo: nil, bookmarkDataIsStale: &stale),
+                  url.startAccessingSecurityScopedResource() else { return nil }
+            return url
+        }
+    }
+
+    /// Asks the user to choose a folder and keeps permission to read it. Nil if they cancel.
+    func chooseFolder(startingAt start: String? = nil, message: String) -> String? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.message = message
+        panel.prompt = "Allow"
+        if let start { panel.directoryURL = URL(fileURLWithPath: start) }
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        if let data = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+                                            includingResourceValuesForKeys: nil, relativeTo: nil) {
+            config.folderAccess[url.path] = data
+        }
+        return url.path
+    }
+
+    /// ~/Applications exists but Lunchr may not read it yet.
+    var homeAppsBlocked: Bool {
+        let path = AppScanner.homeApplications
+        return (try? FileManager.default.contentsOfDirectory(atPath: path)) == nil
+            && FileManager.default.fileExists(atPath: path)
+    }
+
+    func allowHomeApps() {
+        guard let path = chooseFolder(
+            startingAt: AppScanner.homeApplications,
+            message: "Choose your Applications folder so Lunchr can include the apps in it.")
+        else { return }
+        if path != AppScanner.homeApplications, !config.extraFolders.contains(path) {
+            config.extraFolders.append(path)
+        }
+    }
+
+    func removeFolder(_ path: String) {
+        config.extraFolders.removeAll { $0 == path }
+        config.folderAccess[path] = nil
     }
 
     private func watchApps() {
@@ -147,22 +203,30 @@ final class AppState: ObservableObject {
         }
     }
 
-    private var iconStyle = AppState.readIconStyle()
+    private var iconStyle = AppState.drawProbeIcon()
 
     /// Light, dark, tinted or clear icons. Checked when the appearance changes and each time the
     /// launcher opens, since changing only the icon style doesn't change the appearance.
     func redrawIconsIfStyleChanged() {
-        let style = Self.readIconStyle()
+        let style = Self.drawProbeIcon()
         guard style != iconStyle else { return }
         iconStyle = style
         loadIcons(apps, all: true)
     }
 
-    private static func readIconStyle() -> String {
-        let global = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain) ?? [:]
-        let keys = global.keys.filter { $0.contains("Icon") || $0.contains("Tint") }.sorted()
-        return ([NSApp.effectiveAppearance.name.rawValue] + keys.map { "\($0)=\(global[$0]!)" })
-            .joined(separator: ";")
+    /// Finder's icon, small, as the system draws it right now. It changes with the icon style,
+    /// which is read this way because the setting itself belongs to the system.
+    private static func drawProbeIcon() -> Data {
+        var data = Data()
+        NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
+            let icon = NSWorkspace.shared.icon(forFile: "/System/Library/CoreServices/Finder.app")
+            var rect = NSRect(x: 0, y: 0, width: 16, height: 16)
+            if let image = icon.cgImage(forProposedRect: &rect, context: nil, hints: nil),
+               let pixels = image.dataProvider?.data {
+                data = pixels as Data
+            }
+        }
+        return data
     }
 
     func name(_ path: String) -> String {
@@ -199,17 +263,11 @@ final class AppState: ObservableObject {
     var theme: Theme {
         // While a theme is being edited, show exactly that theme.
         if let id = editingThemeID, let theme = themes.first(where: { $0.id == id }) { return theme }
-        var theme = themes.first { $0.id == activeThemeID } ?? themes[0]
-        if let opacity = config.opacity { theme.opacity = opacity }
-        if let blur = config.blur { theme.blur = blur }
-        return theme
+        return themes.first { $0.id == activeThemeID } ?? themes[0]
     }
 
     /// How much to darken the screen, 0...1, and with what.
-    var dim: (amount: Double, color: RGBA) {
-        if config.dim, editingThemeID == nil { return (config.dimAmount, config.dimColor) }
-        return (theme.dim, theme.dimColor)
-    }
+    var dim: (amount: Double, color: RGBA) { (theme.dim, theme.dimColor) }
 
     private func reloadThemes() {
         // Unsaved edits are newer than the files; saving them brings us back here.
@@ -219,8 +277,8 @@ final class AppState: ObservableObject {
         if themeProblems != loaded.problems { themeProblems = loaded.problems }
     }
 
-    func useTheme(_ id: String) {
-        if systemIsDark { config.darkTheme = id } else { config.lightTheme = id }
+    func useTheme(_ id: String, dark: Bool) {
+        if dark { config.darkTheme = id } else { config.lightTheme = id }
     }
 
     /// True when the theme has a file: the user's own, or an edited built-in.
@@ -292,7 +350,8 @@ final class AppState: ObservableObject {
     private func configChanged(from old: Config) {
         save(config, to: configURL)
         if config.hotKey != old.hotKey { registerHotKey() }
-        if config.extraFolders != old.extraFolders {
+        if config.folderAccess != old.folderAccess { openFolderAccess() }
+        if config.extraFolders != old.extraFolders || config.folderAccess != old.folderAccess {
             watchApps()
             rescan()
         }

@@ -23,8 +23,11 @@ else
   echo "No Xcode: building without the app icon"
 fi
 
+cp PrivacyInfo.xcprivacy "$app/Contents/Resources/"
+
+# Sandboxed like the App Store build. Settings live in ~/Library/Containers/ca.axonz.lunchr.
 identity="$(security find-identity -v -p codesigning | awk '/Apple Development|Developer ID/ {print $2; exit}')"
-codesign --force --options runtime --sign "${identity:--}" "$app"
+codesign --force --options runtime --entitlements Lunchr.entitlements --sign "${identity:--}" "$app"
 echo "Built $app"
 
 if [[ "${1:-}" == install ]]; then

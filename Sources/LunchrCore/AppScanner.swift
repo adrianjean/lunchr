@@ -6,8 +6,15 @@ public enum AppScanner {
             "/Applications",
             "/System/Applications",
             "/System/Library/CoreServices/Applications",
-            NSHomeDirectory() + "/Applications",
+            homeApplications,
         ]
+    }
+
+    /// ~/Applications in the real home folder. In the sandbox NSHomeDirectory() is the app's
+    /// container, and this folder can only be read once the user has chosen it.
+    public static var homeApplications: String {
+        let home = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
+        return home + "/Applications"
     }
 
     /// Apps that live outside the scanned folders.
@@ -55,14 +62,23 @@ public enum AppScanner {
         ])
     }
 
-    /// Differs when the app was replaced, updated or given another icon.
-    public static func stamp(_ path: String) -> [Int] {
-        ["", "/Contents", "/Contents/Info.plist", "/Contents/Resources"].flatMap { part -> [Int] in
-            var info = stat()
-            // Change time, not modification time: copying an app in can keep old modification times.
-            guard stat(path + part, &info) == 0 else { return [0] }
-            return [Int(info.st_ino), info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec]
-        }
+    /// Differs when the app was replaced, updated or given another icon. Built from file identities
+    /// and sizes, not timestamps: an update or a new icon writes a new file, and timestamps are an
+    /// API Apple wants a declared reason for.
+    public static func stamp(_ path: String) -> [Data] {
+        let bundle = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        let info = NSDictionary(contentsOf: bundle.appendingPathComponent("Contents/Info.plist"))
+        var icon = info?["CFBundleIconFile"] as? String ?? "AppIcon"
+        if !icon.hasSuffix(".icns") { icon += ".icns" }
+        return ["", "Contents", "Contents/Info.plist", "Contents/Resources/" + icon, "Contents/Resources/Assets.car"]
+            .map { part in
+                let url = part.isEmpty ? bundle : bundle.appendingPathComponent(part)
+                guard let values = try? url.resourceValues(forKeys: [.fileResourceIdentifierKey, .fileSizeKey]),
+                      let id = values.fileResourceIdentifier.flatMap({ try? NSKeyedArchiver.archivedData(
+                          withRootObject: $0, requiringSecureCoding: true) })
+                else { return Data() }
+                return id + withUnsafeBytes(of: values.fileSize ?? 0) { Data($0) }
+            }
     }
 
     private static func stripSuffix(_ name: String) -> String {

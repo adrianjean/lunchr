@@ -43,7 +43,7 @@ final class RevealGlowView: NSView {
 
     func play(_ theme: Theme) {
         radius = theme.cornerRadius
-        let glow = theme.glow
+        let glow = theme.glowTint
         for streak in streaks {
             let line = streak.layer
             let isCore = streak.isCore
@@ -60,8 +60,8 @@ final class RevealGlowView: NSView {
             line.strokeStart = 1
             line.strokeEnd = 1
 
-            let head = animation("strokeEnd", from: 0, to: 1, start: 0, duration: 0.5)
-            let tail = animation("strokeStart", from: 0, to: 1, start: 0.13, duration: 0.5)
+            let head = animation("strokeEnd", from: 0, to: 1, start: 0, duration: theme.timed(0.5))
+            let tail = animation("strokeStart", from: 0, to: 1, start: theme.timed(0.13), duration: theme.timed(0.5))
             line.add(head, forKey: "head")
             line.add(tail, forKey: "tail")
         }
@@ -70,7 +70,7 @@ final class RevealGlowView: NSView {
         let fade = CAKeyframeAnimation(keyPath: "opacity")
         fade.values = [0, 1, 1, 0]
         fade.keyTimes = [0, 0.12, 0.6, 1]
-        fade.duration = 0.63
+        fade.duration = theme.timed(0.63)
         stage.add(fade, forKey: "fade")
     }
 

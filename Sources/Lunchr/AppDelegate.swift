@@ -142,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     view.cacheDisplay(in: view.bounds, to: rep)
                     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
                 }
+                print("home:", state.home.path, "home apps blocked:", state.homeAppsBlocked)
                 print("apps:", state.apps.count, "key:", window?.isKeyWindow ?? false,
                       "hotkey failed:", state.hotKeyFailed, "frame:", window?.frame ?? .zero)
                 if let window = settings {
@@ -263,7 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func showLauncher() { launcher.show() }
-    @objc private func rescan() { state.rescan() }
+    @objc private func rescan() { state.rescan(redrawIcons: true) }
     @objc private func quit() { NSApp.terminate(nil) }
 
     @objc private func openSettings() { showSettings(tab: 0) }

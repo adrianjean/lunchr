@@ -163,7 +163,7 @@ final class FileTests: XCTestCase {
     }
 
     func testThemeFilesPartialOverrideAndBroken() throws {
-        try write(##"{"name": "Mine", "background": "#102030", "opacity": 5}"##, "mine.json")
+        try write(##"{"name": "Mine", "background": "#102030", "opacity": 5, "animationSpeed": 9, "position": "bottom", "glow": false, "glowColor": "#FF000080"}"##, "mine.json")
         try write(##"{"name": "My Paper", "dark": false}"##, "paper.json")
         try write(##"{"text": "red"}"##, "broken.json")
         let r = ThemeLoader.load(folder: dir)
@@ -173,6 +173,13 @@ final class FileTests: XCTestCase {
         XCTAssertEqual(mine.opacity, 1)
         XCTAssertEqual(mine.dim, 0)
         XCTAssertEqual(mine.querySize, Theme().querySize)
+        XCTAssertEqual(mine.animationSpeed, 3)
+        XCTAssertEqual(mine.position, .bottom)
+        XCTAssertFalse(mine.glow)
+        XCTAssertEqual(mine.glowTint.hex, "#FF0000")
+        XCTAssertEqual(r.themes.first { $0.id == "paper" }?.position, .upper)
+        XCTAssertEqual(mine.timed(0.6), 0.2, accuracy: 1e-9)
+        XCTAssertEqual(r.themes.first { $0.id == "paper" }?.animationSpeed, 1)
         XCTAssertEqual(r.themes.first { $0.id == "paper" }?.name, "My Paper")
         XCTAssertEqual(r.problems.count, 1)
         XCTAssertTrue(r.problems[0].contains("text"))
@@ -180,18 +187,21 @@ final class FileTests: XCTestCase {
 
     func testGlowIsAlwaysLighterThanThePanel() {
         for theme in Theme.builtIn {
-            XCTAssertGreaterThan(theme.glow.luminance, theme.background.luminance, theme.name)
-            if !theme.dark { XCTAssertEqual(theme.glow.hex, "#FFFFFF", theme.name) }
+            XCTAssertGreaterThan(theme.glowTint.luminance, theme.background.luminance, theme.name)
+            if !theme.dark { XCTAssertEqual(theme.glowTint.hex, "#FFFFFF", theme.name) }
         }
         var theme = Theme()
         theme.accent = RGBA(hex: "#000000")!
-        XCTAssertGreaterThan(theme.glow.luminance, theme.background.luminance + 0.19)
+        XCTAssertGreaterThan(theme.glowTint.luminance, theme.background.luminance + 0.19)
     }
 
     func testEditedThemeSurvivesSaveAndLoad() throws {
         var paper = try XCTUnwrap(Theme.builtIn.first { $0.id == "paper" })
         paper.accent = RGBA(r: 0.123456, g: 2, b: -1, a: 0.5)
         paper.width = 700
+        paper.animationSpeed = 1.5
+        paper.position = .center
+        paper.glowColor = RGBA(hex: "#00FF00")
         try ThemeLoader.save(paper, in: dir)
         let loaded = ThemeLoader.load(folder: dir)
         XCTAssertEqual(loaded.themes.count, Theme.builtIn.count)
@@ -222,19 +232,16 @@ final class FileTests: XCTestCase {
         let url = dir.appendingPathComponent("config.json")
         var config = Config()
         config.hotKey = .commandSpace
-        config.blur = .glass
-        config.opacity = 0.4
-        config.dim = true
-        config.dimAmount = 0.55
-        config.dimColor = RGBA(hex: "#102030")!
+        config.reveal = .pop
+        config.maxResults = 4
+        config.darkTheme = "naked"
         try JSONFile.save(config, to: url)
         XCTAssertEqual(JSONFile.load(Config.self, from: url), config)
 
-        // Settings from before darkening existed, and an amount that's out of range.
-        try write("{ \"maxResults\": 5 }", "config.json")
-        XCTAssertEqual(JSONFile.load(Config.self, from: url)?.dim, false)
-        try write("{ \"dim\": true, \"dimAmount\": 4 }", "config.json")
-        XCTAssertEqual(JSONFile.load(Config.self, from: url)?.dimAmount, 1)
+        // Missing fields take their defaults; a count out of range is clamped.
+        try write("{ \"maxResults\": 40 }", "config.json")
+        XCTAssertEqual(JSONFile.load(Config.self, from: url)?.maxResults, 10)
+        XCTAssertEqual(JSONFile.load(Config.self, from: url)?.reveal, .pop)
 
         var m = LaunchMemory()
         m.recordLaunch("/A.app", query: Query("a"))
@@ -295,12 +302,16 @@ final class FileTests: XCTestCase {
         let first = AppScanner.stamp(app.path)
         XCTAssertEqual(first, AppScanner.stamp(app.path))
 
-        // New icon file.
-        try Data().write(to: other.appendingPathComponent("Contents/Resources/New.icns"))
+        // New icon file, and an unrelated file next to it.
+        try Data().write(to: other.appendingPathComponent("Contents/Resources/AppIcon.icns"))
         XCTAssertEqual(first, AppScanner.stamp(app.path))
-        try Data().write(to: app.appendingPathComponent("Contents/Resources/New.icns"))
+        try Data().write(to: app.appendingPathComponent("Contents/Resources/Notes.txt"))
+        XCTAssertEqual(first, AppScanner.stamp(app.path))
+        try Data().write(to: app.appendingPathComponent("Contents/Resources/AppIcon.icns"))
         let second = AppScanner.stamp(app.path)
         XCTAssertNotEqual(first, second)
+        try Data([1]).write(to: app.appendingPathComponent("Contents/Resources/AppIcon.icns"))
+        XCTAssertNotEqual(second, AppScanner.stamp(app.path))
 
         // Updated in place, with the old modification time kept.
         let plist = app.appendingPathComponent("Contents/Info.plist")
@@ -308,7 +319,7 @@ final class FileTests: XCTestCase {
         try (["CFBundleVersion": "2"] as NSDictionary).write(to: plist)
         try files.setAttributes([.modificationDate: date], ofItemAtPath: plist.path)
         let third = AppScanner.stamp(app.path)
-        XCTAssertNotEqual(second, third)
+        XCTAssertNotEqual(AppScanner.stamp(app.path), second)
 
         // Replaced, seen through a symlink.
         let link = dir.appendingPathComponent("Link.app")
@@ -318,7 +329,7 @@ final class FileTests: XCTestCase {
         try files.moveItem(at: other, to: app)
         XCTAssertNotEqual(third, AppScanner.stamp(link.path))
 
-        XCTAssertEqual(AppScanner.stamp(dir.appendingPathComponent("Gone.app").path), [0, 0, 0, 0])
+        XCTAssertEqual(AppScanner.stamp(dir.appendingPathComponent("Gone.app").path), Array(repeating: Data(), count: 5))
     }
 
     func testRealMachineScan() {

@@ -62,6 +62,21 @@ public struct RGBA: Codable, Equatable, Sendable {
     }
 }
 
+/// Where the launcher opens on the screen. The search field stays put as results appear below it.
+public enum PanelPosition: String, Codable, CaseIterable, Sendable {
+    case top, upper, center, bottom
+
+    /// How far down the screen the search field sits, 0 = top, 1 = bottom.
+    public var fraction: Double {
+        switch self {
+        case .top: 0.06
+        case .upper: 0.22
+        case .center: 0.5
+        case .bottom: 1
+        }
+    }
+}
+
 public struct Theme: Codable, Equatable, Identifiable, Sendable {
     /// File name without .json. Not stored in the file.
     public var id = ""
@@ -89,10 +104,18 @@ public struct Theme: Codable, Equatable, Identifiable, Sendable {
     public var rowSize = 15.0
     public var iconSize = 30.0
     public var width = 620.0
+    /// 1 is normal, 2 twice as fast, 0.5 half speed.
+    public var animationSpeed = 1.0
+    public var position = PanelPosition.upper
+    /// Streaks of light around the border as the launcher opens.
+    public var glow = true
+    /// nil = picked from the theme (see `glowTint`).
+    public var glowColor: RGBA?
 
     enum CodingKeys: String, CodingKey {
         case version, name, dark, background, opacity, blur, dim, dimColor, text, secondaryText, accent, selection
-        case selectedText, border, cornerRadius, font, querySize, rowSize, iconSize, width
+        case selectedText, border, cornerRadius, font, querySize, rowSize, iconSize, width, animationSpeed
+        case position, glow, glowColor
     }
 
     public init() {}
@@ -102,6 +125,10 @@ public struct Theme: Codable, Equatable, Identifiable, Sendable {
     public static let rowSizes = 10.0...32.0
     public static let iconSizes = 14.0...64.0
     public static let widths = 360.0...1200.0
+    public static let animationSpeeds = 0.25...3.0
+
+    /// A duration at this theme's speed.
+    public func timed(_ seconds: Double) -> Double { seconds / animationSpeed }
 
     /// Every field is optional: a theme file only needs what it changes.
     public init(from decoder: Decoder) throws {
@@ -133,11 +160,19 @@ public struct Theme: Codable, Equatable, Identifiable, Sendable {
         try read(.rowSize, &rowSize, in: Self.rowSizes)
         try read(.iconSize, &iconSize, in: Self.iconSizes)
         try read(.width, &width, in: Self.widths)
+        try read(.animationSpeed, &animationSpeed, in: Self.animationSpeeds)
+        try read(.position, &position)
+        try read(.glow, &glow)
+        glowColor = try c.decodeIfPresent(RGBA.self, forKey: .glowColor)
     }
 
-    /// Reveal glow. Always lighter than the panel: white on light themes, otherwise the accent,
-    /// lightened if it's too dark to glow.
-    public var glow: RGBA {
+    /// Reveal glow colour: `glowColor` if set. Otherwise always lighter than the panel: white on
+    /// light themes, else the accent, lightened if it's too dark to glow.
+    public var glowTint: RGBA {
+        if var custom = glowColor {
+            custom.a = 1
+            return custom
+        }
         var color = accent
         color.a = 1
         if !dark || background.luminance > 0.4 { return RGBA(hex: "#FFFFFF")! }
