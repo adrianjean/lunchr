@@ -72,8 +72,14 @@ final class AppState: ObservableObject {
             return only.split(separator: ":").map(String.init)
         }
         #endif
-        return AppScanner.defaultRoots + config.extraFolders
+        // In the sandbox ~/Applications is only scanned while it's allowed: removing it stops the
+        // scan straight away, though macOS lets this run keep reading it.
+        let skipHome = Self.sandboxed && !homeAppsAllowed
+        return AppScanner.defaultRoots.filter { !(skipHome && $0 == AppScanner.homeApplications) }
+            + config.extraFolders
     }
+
+    static let sandboxed = ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
 
     func rescan(redrawIcons: Bool = false) {
         let roots = self.roots
@@ -121,11 +127,15 @@ final class AppState: ObservableObject {
         return url.path
     }
 
+    /// The user chose ~/Applications, so Lunchr keeps permission to read it.
+    var homeAppsAllowed: Bool { config.folderAccess[AppScanner.homeApplications] != nil }
+
     /// ~/Applications exists but Lunchr may not read it yet.
     var homeAppsBlocked: Bool {
         let path = AppScanner.homeApplications
+        guard FileManager.default.fileExists(atPath: path) else { return false }
+        if Self.sandboxed, !homeAppsAllowed { return true }
         return (try? FileManager.default.contentsOfDirectory(atPath: path)) == nil
-            && FileManager.default.fileExists(atPath: path)
     }
 
     func allowHomeApps() {

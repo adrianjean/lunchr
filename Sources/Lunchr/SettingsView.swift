@@ -178,12 +178,10 @@ private struct AppsSections: View {
                         Text("User Applications Folder")
                         Text("Lunchr can't see the apps in it until you choose it once.")
                     }
+                } else if state.homeAppsAllowed {
+                    folderRow(AppScanner.homeApplications, title: "User Applications Folder")
                 }
-                ForEach(state.config.extraFolders, id: \.self) { path in
-                    LabeledContent(path) {
-                        Button("Remove") { state.removeFolder(path) }
-                    }
-                }
+                ForEach(state.config.extraFolders, id: \.self) { folderRow($0) }
                 Button("Add Folder…") { addFolder() }
             } header: {
                 Text("Additional App Locations")
@@ -191,6 +189,25 @@ private struct AppsSections: View {
             }
             Section {
                 LabeledContent("\(state.apps.count) apps found") { Button("Rescan") { state.rescan(redrawIcons: true) } }
+            }
+        }
+    }
+
+    private func folderRow(_ path: String, title: String? = nil) -> some View {
+        // Not abbreviatingWithTildeInPath: in the sandbox that home is the app's container.
+        let home = (AppScanner.homeApplications as NSString).deletingLastPathComponent
+        let shown = path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+        return LabeledContent {
+            Button { state.removeFolder(path) } label: { Image(systemName: "trash") }
+                .buttonStyle(.borderless)
+                .help("Remove")
+                .accessibilityLabel("Remove \(title ?? shown)")
+        } label: {
+            if let title {
+                Text(title)
+                Text(shown)
+            } else {
+                Text(shown)
             }
         }
     }
