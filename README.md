@@ -47,7 +47,7 @@ To use ⌘Space instead:
 | ⌘, | Settings |
 | esc | close |
 
-Right-click a result to pin, unpin or hide it.
+Right-click a result to pin, unpin, show it in Finder or hide it.
 
 ## Order
 

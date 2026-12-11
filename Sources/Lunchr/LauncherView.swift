@@ -82,6 +82,7 @@ struct LauncherView: View {
                 }
             }
             Divider()
+            Button("Show in Finder") { model.showInFinder(i) }
             Button("Hide") { model.hide(i) }
         }
         .accessibilityElement(children: .combine)

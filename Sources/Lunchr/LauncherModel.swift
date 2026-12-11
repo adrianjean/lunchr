@@ -88,6 +88,13 @@ final class LauncherModel: ObservableObject {
 
     func unpin() { state.updateMemory { $0.unpin(Query(query).key) } }
 
+    func showInFinder(_ index: Int) {
+        guard results.indices.contains(index) else { return }
+        let url = results[index].app.url
+        onClose?()
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
     func hide(_ index: Int? = nil) {
         let i = index ?? selection
         guard results.indices.contains(i) else { return }
