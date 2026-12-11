@@ -29,6 +29,8 @@ Enjoy!
 
 Lunchr runs in Apple's App Sandbox. To include apps in `~/Applications` or another folder, choose it once in Settings › General › Additional App Locations.
 
+Lunchr looks 4 levels of subfolders deep in each folder. Change it with Settings › General › Scan depth (0 to 10).
+
 To use ⌘Space instead:
 
 1. Turn off System Settings › Keyboard › Keyboard Shortcuts › Spotlight › Show Spotlight search.

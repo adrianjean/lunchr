@@ -20,9 +20,16 @@ public enum AppScanner {
     /// Apps that live outside the scanned folders.
     private static let extras = ["/System/Library/CoreServices/Finder.app"]
 
-    public static func scan(roots: [String] = defaultRoots, includeExtras: Bool = true) -> [AppEntry] {
+    /// How many levels of subfolders are searched below each root.
+    public static let depths = 0...10
+    public static let defaultDepth = 4
+
+    public static func scan(
+        roots: [String] = defaultRoots, depth: Int = defaultDepth, includeExtras: Bool = true
+    ) -> [AppEntry] {
         var found: [String] = []
-        for root in roots { collect(root, depth: 0, into: &found) }
+        var visited: [String: Int] = [:]
+        for root in roots { collect(root, levelsLeft: depth, into: &found, visited: &visited) }
         if includeExtras { found += extras.filter { FileManager.default.fileExists(atPath: $0) } }
 
         var seen: Set<String> = []
@@ -32,18 +39,31 @@ public enum AppScanner {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    private static func collect(_ folder: String, depth: Int, into found: inout [String]) {
-        guard let items = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return }
-        for item in items where !item.hasPrefix(".") {
+    /// Packages are never searched: apps inside them are helpers, not something to launch.
+    private static let packages: Set<String> = ["app", "bundle", "framework", "plugin", "kext", "appex", "xpc"]
+
+    private static func collect(
+        _ folder: String, levelsLeft: Int, into found: inout [String], visited: inout [String: Int]
+    ) {
+        // Through symlinks, or a root inside another, a folder can be reached twice or contain
+        // itself. Search it again only if this time goes deeper.
+        let real = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
+        guard levelsLeft > visited[real, default: -1],
+              let items = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return }
+        visited[real] = levelsLeft
+        // Sorted, so the same copy wins every time when two paths lead to one app.
+        for item in items.sorted() where !item.hasPrefix(".") {
             let path = folder + "/" + item
             // fileExists follows symlinks: /Applications/Safari.app is one.
             var isFolder: ObjCBool = false
             guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue
             else { continue }
-            if item.hasSuffix(".app") {
+            // A symlink to an app counts even without .app in its name (Adobe's are like that).
+            let target = URL(fileURLWithPath: path).resolvingSymlinksInPath().pathExtension
+            if item.hasSuffix(".app") || target == "app" {
                 found.append(path)
-            } else if depth < 2 {
-                collect(path, depth: depth + 1, into: &found)
+            } else if levelsLeft > 0, !packages.contains(target) {
+                collect(path, levelsLeft: levelsLeft - 1, into: &found, visited: &visited)
             }
         }
     }

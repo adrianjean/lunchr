@@ -48,6 +48,8 @@ public struct Config: Codable, Equatable, Sendable {
     public var darkTheme = "graphite"
     public var reveal = RevealStyle.pop
     public var maxResults = 7
+    /// Levels of subfolders searched for apps below each folder.
+    public var scanDepth = AppScanner.defaultDepth
     public var showRecents = true
     public var hidden: [String] = []
     public var extraFolders: [String] = []
@@ -67,6 +69,8 @@ public struct Config: Codable, Equatable, Sendable {
         reveal = try c.decodeIfPresent(RevealStyle.self, forKey: .reveal) ?? d.reveal
         maxResults = min(max(try c.decodeIfPresent(Int.self, forKey: .maxResults) ?? d.maxResults, 0), 10)
         showRecents = try c.decodeIfPresent(Bool.self, forKey: .showRecents) ?? d.showRecents
+        scanDepth = min(max(try c.decodeIfPresent(Int.self, forKey: .scanDepth) ?? d.scanDepth,
+                            AppScanner.depths.lowerBound), AppScanner.depths.upperBound)
         hidden = try c.decodeIfPresent([String].self, forKey: .hidden) ?? d.hidden
         extraFolders = try c.decodeIfPresent([String].self, forKey: .extraFolders) ?? d.extraFolders
         folderAccess = try c.decodeIfPresent([String: Data].self, forKey: .folderAccess) ?? d.folderAccess

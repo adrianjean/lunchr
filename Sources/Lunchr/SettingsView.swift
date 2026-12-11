@@ -188,6 +188,16 @@ private struct AppsSections: View {
                 Text("In addition to the main Applications folder, Lunchr can scan additional locations for apps.")
             }
             Section {
+                LabeledContent {
+                    HStack(spacing: 6) {
+                        Text("\(state.config.scanDepth)").monospacedDigit()
+                        Stepper("Scan depth", value: $state.config.scanDepth, in: AppScanner.depths)
+                            .labelsHidden()
+                    }
+                } label: {
+                    Text("Scan depth")
+                    Text("How many levels of subfolders to look in for apps.")
+                }
                 LabeledContent("\(state.apps.count) apps found") { Button("Rescan") { state.rescan(redrawIcons: true) } }
             }
         }

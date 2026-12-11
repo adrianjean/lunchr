@@ -289,6 +289,35 @@ final class FileTests: XCTestCase {
         XCTAssertEqual(found[1].names.map(\.text), ["One", "Uno"])
     }
 
+    func testScanDepthSymlinkedAppsAndLoops() throws {
+        let files = FileManager.default
+        func app(_ path: String) throws {
+            let contents = dir.appendingPathComponent(path + "/Contents")
+            try files.createDirectory(at: contents, withIntermediateDirectories: true)
+            try ([:] as NSDictionary).write(to: contents.appendingPathComponent("Info.plist"))
+        }
+        try app("deep/A/B/C/Three.app")
+        try app("deep/A/B/C/D/Four.app")
+        try app("deep/A/B/C/D/E/Five.app")
+        try app("deep/Utilities/Suite/ACC/Creative.app")
+        // Adobe-style: a symlink to an app, without .app in its name.
+        try files.createSymbolicLink(
+            at: dir.appendingPathComponent("deep/Creative Shortcut"),
+            withDestinationURL: dir.appendingPathComponent("deep/Utilities/Suite/ACC/Creative.app"))
+        // A folder that contains itself.
+        try files.createSymbolicLink(
+            at: dir.appendingPathComponent("deep/A/Loop"), withDestinationURL: dir.appendingPathComponent("deep/A"))
+
+        func names(_ depth: Int) -> [String] {
+            AppScanner.scan(roots: [dir.appendingPathComponent("deep").path], depth: depth, includeExtras: false)
+                .map(\.name)
+        }
+        XCTAssertEqual(names(0), ["Creative Shortcut"])
+        XCTAssertEqual(names(3), ["Creative Shortcut", "Three"])
+        XCTAssertEqual(names(4), ["Creative Shortcut", "Four", "Three"])
+        XCTAssertEqual(names(10), ["Creative Shortcut", "Five", "Four", "Three"])
+    }
+
     func testStampChangesOnlyWithTheApp() throws {
         let files = FileManager.default
         func make(_ name: String) throws -> URL {

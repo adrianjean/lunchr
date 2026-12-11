@@ -82,9 +82,9 @@ final class AppState: ObservableObject {
     static let sandboxed = ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
 
     func rescan(redrawIcons: Bool = false) {
-        let roots = self.roots
+        let roots = self.roots, depth = config.scanDepth
         scanQueue.async {
-            let apps = AppScanner.scan(roots: roots)
+            let apps = AppScanner.scan(roots: roots, depth: depth)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.apps = apps
@@ -361,7 +361,8 @@ final class AppState: ObservableObject {
         save(config, to: configURL)
         if config.hotKey != old.hotKey { registerHotKey() }
         if config.folderAccess != old.folderAccess { openFolderAccess() }
-        if config.extraFolders != old.extraFolders || config.folderAccess != old.folderAccess {
+        if config.extraFolders != old.extraFolders || config.folderAccess != old.folderAccess
+            || config.scanDepth != old.scanDepth {
             watchApps()
             rescan()
         }
