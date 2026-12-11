@@ -10,22 +10,23 @@ Enjoy!
 
 [Full quality video](docs/media/lunchr.mp4)
 
-## Requirements
-
-- macOS 14 or later
-- Xcode 26 or later, opened once to finish its setup
-
 ## Install
 
-1. Build it, copy it to /Applications and start it:
+Needs macOS 14 or later.
 
-   ```sh
-   git clone https://github.com/adrianjean/lunchr.git
-   cd lunchr
-   ./build.sh install
-   ```
+1. Download `Lunchr-<version>.dmg` from [Releases](https://github.com/adrianjean/lunchr/releases/latest).
+2. Open it and drag Lunchr to Applications.
+3. Start Lunchr, then press ⌥Space.
 
-2. Press ⌥Space.
+### Build from source
+
+Needs Xcode 26 or later, opened once to finish its setup.
+
+```sh
+git clone https://github.com/adrianjean/lunchr.git
+cd lunchr
+./build.sh install
+```
 
 Lunchr runs in Apple's App Sandbox. To include apps in `~/Applications` or another folder, choose it once in Settings › General › Additional App Locations.
 
