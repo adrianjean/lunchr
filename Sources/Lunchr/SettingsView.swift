@@ -17,6 +17,7 @@ struct SettingsView: View {
             GeneralTab(state: state).tabItem { Text("General") }.tag(0)
             ThemesTab(state: state, showPreview: $showPreview).tabItem { Text("Themes") }.tag(Self.themesTab)
             MemoryTab(state: state).tabItem { Text("Remembered") }.tag(2)
+            HiddenTab(state: state).tabItem { Text("Hidden") }.tag(3)
         }
         .padding(12)
         .frame(width: 680, height: 580)
@@ -156,20 +157,33 @@ private struct MemoryTab: View {
     }
 }
 
+private struct HiddenTab: View {
+    @ObservedObject var state: AppState
+
+    var body: some View {
+        if state.config.hidden.isEmpty {
+            ContentUnavailableView(
+                "No hidden apps", systemImage: "eye.slash",
+                description: Text("Press ⌘H on a result to hide it from Lunchr."))
+        } else {
+            List(state.config.hidden, id: \.self) { path in
+                HStack {
+                    Image(nsImage: state.icon(path)).resizable().frame(width: 18, height: 18)
+                    Text(state.name(path)).lineLimit(1)
+                    Spacer()
+                    Button("Show") { state.setHidden(path, false) }
+                }
+            }
+        }
+    }
+}
+
 /// Which apps Lunchr finds. Part of the General tab's form.
 private struct AppsSections: View {
     @ObservedObject var state: AppState
 
     var body: some View {
         Group {
-            Section("Hidden apps") {
-                if state.config.hidden.isEmpty {
-                    Text("None. Press ⌘H on a result to hide it.").foregroundStyle(.secondary)
-                }
-                ForEach(state.config.hidden, id: \.self) { path in
-                    LabeledContent(state.name(path)) { Button("Show") { state.setHidden(path, false) } }
-                }
-            }
             Section {
                 if state.homeAppsBlocked {
                     LabeledContent {

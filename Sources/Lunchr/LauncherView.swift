@@ -76,13 +76,13 @@ struct LauncherView: View {
             Button("Open") { model.open(i) }
             if !Query(model.query).isEmpty {
                 if item.isPinned {
-                    Button("Unpin from “\(model.query)”") { model.unpin() }
+                    Button("Unpin") { model.unpin() }
                 } else {
-                    Button("Pin to “\(model.query)” and Open") { model.open(i, pin: true) }
+                    Button("Pin and Open") { model.open(i, pin: true) }
                 }
             }
             Divider()
-            Button("Hide from Lunchr") { model.hide(i) }
+            Button("Hide") { model.hide(i) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)

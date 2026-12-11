@@ -43,7 +43,7 @@ To use ⌘Space instead:
 | ↑ ↓ / Tab | move |
 | ↩ | open (and remember it for this search) |
 | ⌘↩ | pin it to this search and open |
-| ⌘H | hide the app from results |
+| ⌘H | hide the app from results (Settings › Hidden brings it back) |
 | ⌘, | Settings |
 | esc | close |
 
